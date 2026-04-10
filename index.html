@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Lindenhof - Live Escape Tracker</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#f5f5f5">
+    <meta name="apple-mobile-web-app-title" content="Escape Tracker">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-database-compat.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap');
+
+        :root {
+            --primary: #a3c035;
+            --primary-hover: #8da829;
+            --primary-light: rgba(163, 192, 53, 0.12);
+            --text-primary: #333333;
+            --text-secondary: #666666;
+            --bg-main: #f5f5f5;
+            --bg-card: #ffffff;
+            --border-color: #e0e0e0;
+            --danger: #ef4444;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding-top: 1rem;
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 600px;
+            padding: 1rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 0.75rem;
+        }
+
+        .subtitle {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 0.2rem;
+            font-weight: 600;
+        }
+
+        h1 {
+            font-size: 1.7rem;
+            font-weight: 800;
+            color: var(--primary);
+            text-transform: uppercase;
+            line-height: 1.2;
+        }
+
+        .view { display: none; }
+        .view.active {
+            display: block;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 14px;
+            padding: 1.5rem;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 1rem;
+            border: 1px solid var(--border-color);
+        }
+
+        /* Upload */
+        .drop-zone {
+            border: 2px dashed #ccc;
+            border-radius: 12px;
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            background: #fafafa;
+            transition: all 0.2s ease;
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--primary);
+            background: var(--primary-light);
+        }
+        .drop-zone-icon { color: var(--primary); margin-bottom: 0.5rem; }
+        #file-input, #append-file-input {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            opacity: 0; cursor: pointer;
+        }
+
+        /* Progress */
+        .progress-container {
+            width: 100%;
+            text-align: center;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+        #progress-text {
+            font-weight: 800;
+            color: var(--text-primary);
+            font-size: 1.3rem;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #e8e8e8;
+            border-radius: 10px;
+            margin-top: 0.5rem;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), #c8e050);
+            border-radius: 10px;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+
+        /* ── LINK DISPLAY (ersetzt QR-Code) ── */
+        .link-display {
+            width: 100%;
+            margin: 1rem 0;
+            border-radius: 12px;
+            border: 2px solid var(--primary);
+            background: var(--primary-light);
+            padding: 1.2rem 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .station-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: var(--primary-hover);
+        }
+
+        .link-number {
+            font-size: 2.8rem;
+            font-weight: 800;
+            color: var(--primary-hover);
+            line-height: 1;
+        }
+
+        .link-url-box {
+            width: 100%;
+            background: white;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.9rem 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            cursor: pointer;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            text-decoration: none;
+        }
+        .link-url-box:hover {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(163,192,53,0.18);
+        }
+        .link-url-box:active {
+            transform: scale(0.98);
+        }
+
+        .link-icon {
+            flex-shrink: 0;
+            color: var(--primary);
+        }
+
+        .link-text {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            word-break: break-all;
+            flex: 1;
+            text-align: left;
+        }
+
+        .copy-btn {
+            flex-shrink: 0;
+            background: var(--primary-light);
+            border: none;
+            border-radius: 6px;
+            padding: 0.4rem 0.7rem;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--primary-hover);
+            transition: background 0.2s;
+        }
+        .copy-btn:hover { background: rgba(163,192,53,0.25); }
+        .copy-btn.copied { color: #10b981; background: #ecfdf5; }
+
+        .open-link-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 8px;
+            background: var(--primary);
+            color: white;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            text-decoration: none;
+            transition: background 0.2s, transform 0.15s;
+            text-transform: uppercase;
+        }
+        .open-link-btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
+
+        /* Buttons */
+        .actions-grid { width: 100%; margin-top: 0.5rem; }
+
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+            padding: 0.9rem 1rem;
+            border-radius: 8px;
+            border: none;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+        }
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 10px rgba(163,192,53,0.3); }
+        .btn-primary:hover { background: var(--primary-hover); transform: translateY(-2px); }
+        .btn-secondary { background: #fff; color: var(--text-primary); border: 2px solid var(--border-color); }
+        .btn-danger-outline { background: transparent; color: var(--danger); border: 2px solid rgba(239,68,68,0.3); }
+
+        .bottom-actions { display: flex; flex-direction: column; gap: 0.8rem; }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #333;
+            color: white;
+            padding: 0.9rem 1.8rem;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            opacity: 0;
+            transition: all 0.35s ease;
+            z-index: 100;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+        /* Mobile */
+        @media (max-width: 600px) {
+            body { padding-top: 0; background-color: var(--bg-card); }
+            .app-container { padding: 0.5rem; }
+            h1 { font-size: 1.4rem; }
+            .card { border: none; box-shadow: none; padding: 0.75rem; }
+            .link-display { padding: 1rem 0.75rem; }
+            .link-number { font-size: 2.2rem; }
+            .btn { font-size: 0.85rem; padding: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <header>
+        <div class="subtitle">Lindenhof Premium Aktivität</div>
+        <h1>OUTDOOR ESCAPE GAME<br>"LOST IN TIME"</h1>
+    </header>
+
+    <main id="main-content">
+
+        <!-- Upload View -->
+        <div id="upload-view" class="view active card">
+            <h2 style="margin-bottom:0.5rem;">Lindenhof Live-Escape</h2>
+            <p style="text-align:center; font-size:0.9rem; margin-bottom:1rem; color:var(--text-secondary);">
+                Ziehe hier die Excel-Datei rein. Sie wird sofort in die Google-Firebase geladen.
+            </p>
+            <div class="drop-zone" id="drop-zone">
+                <div class="drop-zone-icon">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/>
+                    </svg>
+                </div>
+                <h2>Excel-Datei ablegen</h2>
+                <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:0.3rem;">.xlsx / .xls / .csv</p>
+                <input type="file" id="file-input" accept=".xlsx,.xls,.csv">
+            </div>
+        </div>
+
+        <!-- Player View -->
+        <div id="player-view" class="view">
+            <div class="card">
+                <div class="progress-container">
+                    <span id="progress-text">0 / 0</span>&nbsp;erledigt
+                    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+                </div>
+
+                <div id="cloud-status" style="margin-top:0.5rem; font-size:0.78rem; font-weight:700; color:#10b981; background:#ecfdf5; padding:0.35rem 1rem; border-radius:20px;">
+                    🟢 Firebase Live-Sync aktiv
+                </div>
+
+                <!-- LINK ANZEIGE -->
+                <div class="link-display">
+                    <div class="station-label">Nächste Station</div>
+                    <div class="link-number" id="station-number">—</div>
+
+                    <div class="link-url-box" id="link-url-box" onclick="openLink()">
+                        <svg class="link-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                        </svg>
+                        <span class="link-text" id="link-text">–</span>
+                        <button class="copy-btn" id="copy-btn" onclick="event.stopPropagation(); copyLink()">Kopieren</button>
+                    </div>
+
+                    <canvas id="qr-canvas" width="220" height="220" style="max-width:100%;border-radius:8px;display:block;margin:0 auto;"></canvas>
+
+                    <div style="width:100%; border-radius:10px; overflow:hidden; border:1px solid var(--border-color); background:#f0f0f0; position:relative;">
+                        <iframe id="link-preview" src="" width="100%" height="340" style="border:none; display:block; border-radius:10px;" scrolling="no" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+                        <div id="iframe-blocked" style="display:none; padding:2rem 1rem; text-align:center; color:var(--text-secondary); font-size:0.85rem;">
+                            <div style="font-size:2rem; margin-bottom:0.5rem;">🔒</div>
+                            Vorschau nicht verfügbar.<br>Bitte „Link öffnen" verwenden.
+                        </div>
+                    </div>
+
+                    <a id="open-link-anchor" href="#" target="_blank" class="open-link-btn" onclick="return handleOpenClick(event)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                            <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+                        </svg>
+                        Link öffnen
+                    </a>
+                </div>
+
+                <div class="actions-grid">
+                    <button id="btn-mark-used" class="btn btn-primary">
+                        Weiter — Als erledigt markieren
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="bottom-actions">
+                <button id="btn-undo" class="btn btn-secondary">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+                    </svg>
+                    Rückgängig machen
+                </button>
+                <button id="btn-save-excel" class="btn btn-secondary">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    Aktualisierte Excel speichern
+                </button>
+                <div class="drop-zone" id="append-drop-zone" style="padding:1rem; cursor:pointer;">
+                    <strong style="color:var(--text-secondary); font-size:0.9rem;">+ Weitere Codes einfügen</strong>
+                    <input type="file" id="append-file-input" accept=".xlsx,.xls,.csv">
+                </div>
+                <button id="btn-reset-session" class="btn btn-danger-outline">
+                    Sitzung zurücksetzen (Neu starten)
+                </button>
+            </div>
+        </div>
+
+        <!-- Done View -->
+        <div id="done-view" class="view">
+            <div class="card" style="text-align:center; padding:2.5rem 1.5rem;">
+                <div style="font-size:3.5rem; margin-bottom:1rem;">🎉</div>
+                <h2 style="color:var(--primary); margin-bottom:0.75rem;">Alle erledigt!</h2>
+                <p style="color:var(--text-secondary); margin-bottom:2rem;">Das Team hat alle Stationen erfolgreich abgeschlossen.</p>
+                <button id="btn-save-excel-done" class="btn btn-primary" style="margin-bottom:1rem;">Letzter Schritt: Excel speichern</button>
+                <button id="btn-reset-session-done" class="btn btn-danger-outline">Zurück zum Start</button>
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBYCfMUiVWIGpllgI38_AAKRCuBAONe8qQ",
+        authDomain: "escape-game-db28c.firebaseapp.com",
+        databaseURL: "https://escape-game-db28c-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "escape-game-db28c",
+        storageBucket: "escape-game-db28c.firebasestorage.app",
+        messagingSenderId: "133303060116",
+        appId: "1:133303060116:web:03a46ffd35659583de5681"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const gameRef = db.ref('lindenhof/gamedata');
+
+    let workbook = null, currentSheetName = null, rows = [], fileName = 'qr_codes.xlsx', lastMarkedIndex = null;
+    let currentLink = '';
+
+    const views = {
+        upload: document.getElementById('upload-view'),
+        player: document.getElementById('player-view'),
+        done:   document.getElementById('done-view')
+    };
+
+    const el = {
+        dropZone:         document.getElementById('drop-zone'),
+        fileInput:        document.getElementById('file-input'),
+        appendDropZone:   document.getElementById('append-drop-zone'),
+        appendFileInput:  document.getElementById('append-file-input'),
+        btnMarkUsed:      document.getElementById('btn-mark-used'),
+        btnUndo:          document.getElementById('btn-undo'),
+        btnSaveExcel:     document.getElementById('btn-save-excel'),
+        btnSaveExcelDone: document.getElementById('btn-save-excel-done'),
+        progressText:     document.getElementById('progress-text'),
+        progressFill:     document.getElementById('progress-fill'),
+        linkText:         document.getElementById('link-text'),
+        stationNumber:    document.getElementById('station-number'),
+        openLinkAnchor:   document.getElementById('open-link-anchor'),
+        copyBtn:          document.getElementById('copy-btn'),
+        toast:            document.getElementById('toast'),
+        btnResetSession:  document.getElementById('btn-reset-session'),
+        btnResetSessionDone: document.getElementById('btn-reset-session-done')
+    };
+
+    function showToast(msg, duration = 3000) {
+        el.toast.textContent = msg;
+        el.toast.classList.add('show');
+        setTimeout(() => el.toast.classList.remove('show'), duration);
+    }
+
+    function switchView(name) {
+        Object.values(views).forEach(v => v && v.classList.remove('active'));
+        if (views[name]) views[name].classList.add('active');
+    }
+
+    function openLink() {
+        if (currentLink) window.open(currentLink, '_blank');
+    }
+
+    function handleOpenClick(e) {
+        if (!currentLink) { e.preventDefault(); return false; }
+        return true;
+    }
+
+    function copyLink() {
+        if (!currentLink) return;
+        navigator.clipboard.writeText(currentLink).then(() => {
+            el.copyBtn.textContent = '✓ Kopiert!';
+            el.copyBtn.classList.add('copied');
+            setTimeout(() => {
+                el.copyBtn.textContent = 'Kopieren';
+                el.copyBtn.classList.remove('copied');
+            }, 2000);
+        }).catch(() => showToast('Kopieren fehlgeschlagen'));
+    }
+
+    // Firebase sync
+    gameRef.on('value', snapshot => {
+        const data = snapshot.val();
+        if (data && data.rows && data.rows.length > 0) {
+            rows = data.rows;
+            fileName = data.fileName || 'qr_codes.xlsx';
+            window.colMappings = data.colMappings || { link: 'QRCollection', used: 'used' };
+            if (data.lastMarkedIndex !== undefined) lastMarkedIndex = data.lastMarkedIndex;
+            updatePlayerState();
+        } else {
+            rows = [];
+            switchView('upload');
+        }
+    });
+
+    function pushStateToFirebase() {
+        gameRef.set({
+            rows, fileName,
+            colMappings: window.colMappings,
+            lastMarkedIndex: lastMarkedIndex !== null ? lastMarkedIndex : null,
+            timestamp: firebase.database.ServerValue.TIMESTAMP
+        }).catch(() => showToast('Fehler beim Cloud-Speichern!'));
+    }
+
+    function resetSession() {
+        if (confirm('Achtung: Möchtest du wirklich neu anfangen? Das löscht das Spiel auch für alle anderen Geräte!')) {
+            gameRef.remove(); workbook = null; showToast('Sitzung zurückgesetzt.');
+        }
+    }
+
+    el.btnResetSession.addEventListener('click', resetSession);
+    el.btnResetSessionDone.addEventListener('click', resetSession);
+
+    // Drag & Drop
+    function setupDrop(dropEl, inputEl, isAppend) {
+        dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('dragover'); });
+        dropEl.addEventListener('dragleave', () => dropEl.classList.remove('dragover'));
+        dropEl.addEventListener('drop', e => {
+            e.preventDefault(); dropEl.classList.remove('dragover');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0], isAppend);
+        });
+        inputEl.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0], isAppend); });
+    }
+    setupDrop(el.dropZone, el.fileInput, false);
+    setupDrop(el.appendDropZone, el.appendFileInput, true);
+
+    function handleFile(file, isAppend) {
+        if (!isAppend) fileName = file.name;
+        const reader = new FileReader();
+        reader.onload = e => processExcelBuffer(e.target.result, isAppend);
+        reader.onerror = () => showToast('Konnte Datei nicht lesen.');
+        reader.readAsArrayBuffer(file);
+    }
+
+    function processExcelBuffer(buffer, isAppend) {
+        try {
+            const data = new Uint8Array(buffer);
+            const iw = XLSX.read(data, { type: 'array' });
+            const sheetName = iw.SheetNames[0];
+            const ws = iw.Sheets[sheetName];
+            const ir = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+            if (!ir || ir.length === 0) { showToast('Datei ist leer.'); return; }
+
+            const linkCol = 'QRCollection' in ir[0] ? 'QRCollection' : Object.keys(ir[0])[0];
+            const usedCol = 'used' in ir[0] ? 'used' : 'Benutzt';
+            ir.forEach(r => { if (!('used' in r) && !('Benutzt' in r)) r['used'] = 'FALSCH'; });
+
+            if (isAppend) {
+                let c = 0;
+                ir.forEach(inRow => {
+                    const l = inRow[linkCol] || Object.values(inRow)[0];
+                    if (!rows.some(r => r[window.colMappings.link] === l) && l) {
+                        let newly = {}; newly[window.colMappings.link] = l; newly[window.colMappings.used] = inRow[usedCol] || 'FALSCH';
+                        rows.push(newly); c++;
+                    }
+                });
+                showToast(c + ' neue hinzugefügt!'); pushStateToFirebase();
+            } else {
+                workbook = iw; currentSheetName = sheetName; rows = ir;
+                window.colMappings = { link: linkCol, used: 'used' in ir[0] ? 'used' : 'Benutzt' };
+                lastMarkedIndex = null; showToast('Excel in die Cloud geladen!'); pushStateToFirebase();
+            }
+        } catch (err) { showToast('Fehler beim Datei-Lesen.'); }
+    }
+
+    function isUsed(val) {
+        return val === 'WAHR' || val === true || String(val).toLowerCase() === 'true' || val === 'Used';
+    }
+
+    function updatePlayerState() {
+        if (rows.length === 0) { switchView('upload'); return; }
+
+        let nextIndex = -1, unused = 0;
+        const uCol = window.colMappings.used;
+        for (let i = 0; i < rows.length; i++) {
+            if (!isUsed(rows[i][uCol])) { unused++; if (nextIndex === -1) nextIndex = i; }
+        }
+
+        const tot = rows.length;
+        const done = tot - unused;
+        const perc = tot === 0 ? 0 : (done / tot) * 100;
+
+        el.progressText.textContent = `${done} / ${tot}`;
+        el.progressFill.style.width = `${perc}%`;
+
+        el.btnUndo.style.opacity = lastMarkedIndex !== null ? '1' : '0.5';
+        el.btnUndo.style.pointerEvents = lastMarkedIndex !== null ? 'all' : 'none';
+
+        if (unused === 0) {
+            switchView('done');
+        } else {
+            const link = rows[nextIndex][window.colMappings.link] || '';
+            currentLink = link;
+
+            // Station number = nextIndex + 1
+            el.stationNumber.textContent = (nextIndex + 1);
+            el.linkText.textContent = link || 'Kein Link';
+            el.openLinkAnchor.href = link || '#';
+
+            // iframe Vorschau
+            const iframe = document.getElementById('link-preview');
+            const blocked = document.getElementById('iframe-blocked');
+            if (link) {
+                iframe.style.display = 'block';
+                blocked.style.display = 'none';
+                iframe.src = 'https://lindenhofescape.anna-schuerrer.workers.dev/?url=' + encodeURIComponent(link);
+                // Falls Seite iframe blockiert, Fallback anzeigen
+                iframe.onerror = () => { iframe.style.display = 'none'; blocked.style.display = 'block'; };
+                // Timeout-Fallback: wenn nach 5s nichts geladen, zeig Hinweis
+                clearTimeout(window._iframeTimeout);
+                window._iframeTimeout = setTimeout(() => {
+                    try {
+                        if (!iframe.contentDocument || iframe.contentDocument.body.innerHTML === '') {
+                            iframe.style.display = 'none'; blocked.style.display = 'block';
+                        }
+                    } catch(e) { /* cross-origin, wahrscheinlich geladen */ }
+                }, 5000);
+            }
+
+            if (link) {
+                try {
+                    new QRious({ element: document.getElementById('qr-canvas'), value: link, size: 220, foreground: '#333333', background: '#ffffff' });
+                } catch(e) { /* ignore */ }
+            }
+
+            switchView('player');
+        }
+    }
+
+    el.btnMarkUsed.addEventListener('click', () => {
+        for (let i = 0; i < rows.length; i++) {
+            if (!isUsed(rows[i][window.colMappings.used])) {
+                rows[i][window.colMappings.used] = 'WAHR';
+                lastMarkedIndex = i;
+                break;
+            }
+        }
+        pushStateToFirebase();
+    });
+
+    el.btnUndo.addEventListener('click', () => {
+        if (lastMarkedIndex !== null && rows[lastMarkedIndex]) {
+            rows[lastMarkedIndex][window.colMappings.used] = 'FALSCH';
+            lastMarkedIndex = null;
+            showToast('Station rückgängig gemacht.'); pushStateToFirebase();
+        }
+    });
+
+    function exportExcel() {
+        if (rows.length === 0) return;
+        const ns = XLSX.utils.json_to_sheet(rows);
+        let wb = workbook;
+        if (!wb) { wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ns, currentSheetName || 'Codes'); }
+        else { wb.Sheets[currentSheetName] = ns; }
+        const nf = (fileName || 'codes.xlsx').replace('.xlsx', '_tracked.xlsx');
+        XLSX.writeFile(wb, nf); showToast('Excel wird exportiert!');
+    }
+
+    el.btnSaveExcel.addEventListener('click', exportExcel);
+    el.btnSaveExcelDone.addEventListener('click', exportExcel);
+</script>
+</body>
+</html>
